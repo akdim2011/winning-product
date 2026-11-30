@@ -1,5 +1,5 @@
 // Cache hors-ligne : l'application marche même sans réseau dans l'usine
-const C = 'audit5s-v1';
+const C = 'audit5s-v2';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(['./', './index.html', './manifest.json', './icon.svg'])));
   self.skipWaiting();

@@ -85,16 +85,28 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 6px;b
 #lb{align-items:center;background:rgba(0,0,0,.9)}#lb img{max-width:96vw;max-height:90vh}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:10px 16px;border-radius:9px;font-size:14px;z-index:30;display:none;max-width:90vw}
 .flt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+details.more{margin:4px 0 14px;border:1px dashed var(--bd);border-radius:10px;padding:8px 10px}
+details.more summary{cursor:pointer;color:var(--pr);font-weight:600;font-size:14px}
+details.more[open] summary{margin-bottom:10px}
+.zg{background:var(--card);border:1px solid var(--bd);border-radius:12px;margin-bottom:12px;overflow:hidden;box-shadow:var(--sh)}
+.zg .zh{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--prt)}
+.zg .zh b{flex:1}
+.zr{display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:1px solid var(--bd)}
+.zr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ib{border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:8px;width:38px;height:36px;font-size:16px;flex-shrink:0;cursor:pointer}
+.ib:disabled{opacity:.3}
+.zadd{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--bd)}
+.zadd input{margin:0}.zadd .btn{white-space:nowrap}
 </style>
 </head>
 <body>
 <header><div class="lg">5S</div><div><h1>Audit 5S Usine</h1><small id="hsub"></small></div></header>
 <main id="main"></main>
 <nav>
- <button data-act="nav" data-v="audit"><span>🏭</span>Lignes</button>
+ <button data-act="nav" data-v="audit"><span>🏭</span>Audit</button>
  <button data-act="nav" data-v="anoms"><span>⚠️</span>Anomalies</button>
- <button data-act="nav" data-v="results"><span>📊</span>Résultats</button>
- <button data-act="nav" data-v="export"><span>📄</span>Export</button>
+ <button data-act="nav" data-v="report"><span>📄</span>Rapport</button>
+ <button data-act="nav" data-v="zones"><span>⚙️</span>Zones</button>
 </nav>
 <div class="ov" id="modal"><div class="sheet" id="sheet"></div></div>
 <div class="ov" id="lb" data-act="closelb"><img alt=""></div>
@@ -156,12 +168,12 @@ function lineSummary(from,to,lf){return allLines().filter(l=>!lf||l===lf).map(l=
  const an=state.anoms.filter(a=>a.line===l&&a.date>=from&&a.date<=to);
  return {line:l,s,score:scs.length?scs.reduce((a,b)=>a+b,0)/scs.length:null,n:an.length,open:an.filter(isOpen).length,openAll:openCount(l)}})}
 function compress(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const i=new Image();i.onload=()=>{const m=1024;const k=Math.min(1,m/Math.max(i.naturalWidth,i.naturalHeight));const w=Math.round(i.naturalWidth*k),h=Math.round(i.naturalHeight*k);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(i,0,0,w,h);URL.revokeObjectURL(u);res({src:c.toDataURL('image/jpeg',.7),w,h})};i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};i.src=u})}
-function lineOptions(sel,withAll){let h=withAll?`<option value="">Toutes les lignes</option>`:`<option value="">— Choisir la ligne —</option>`;for(const g of LINES){h+=`<optgroup label="${esc(g.g)}">`+g.items.map(l=>`<option ${l===sel?'selected':''}>${esc(l)}</option>`).join('')+'</optgroup>'}return h}
+function lineOptions(sel,withAll){let h=withAll?`<option value="">Toutes les zones</option>`:`<option value="">— Choisir la zone —</option>`;for(const g of LINES){h+=`<optgroup label="${esc(g.g)}">`+g.items.map(l=>`<option ${l===sel?'selected':''}>${esc(l)}</option>`).join('')+'</optgroup>'}return h}
 /* ---------- views ---------- */
 function viewAudit(){
  const lines=allLines();const done=lines.filter(l=>evalScore(getEval(state.date,l))!=null).length;
  let h=`<div class="card row2"><label>Date de l'audit<input type="date" data-c="date" value="${state.date}"></label><label>Auditeur<input type="text" data-c="aud" value="${esc(state.auditeur)}" placeholder="Votre nom"></label></div>
- <div class="prog"><div style="width:${done/lines.length*100}%"></div></div><p class="mu sm">${done} / ${lines.length} lignes évaluées le ${fd(state.date)}</p>`;
+ <div class="prog"><div style="width:${done/lines.length*100}%"></div></div><p class="mu sm">${done} / ${lines.length} zones évaluées le ${fd(state.date)}</p>`;
  for(const g of LINES){h+=`<h3 class="gh">${esc(g.g)}</h3><div class="grid">`;
   for(const l of g.items){const sc=evalScore(getEval(state.date,l));const op=openCount(l);
    h+=`<button class="lc" data-act="line" data-l="${esc(l)}"><b>${esc(l)}</b><span class="sc ${cls(sc)}">${pct(sc)}</span><span class="op ${op?'':'z'}">${op?op+' anomalie'+(op>1?'s':'')+' ouverte'+(op>1?'s':''):'0 anomalie ouverte'}</span></button>`}
@@ -169,14 +181,14 @@ function viewAudit(){
  return h}
 function viewLine(){
  const l=state.line;const e=getEval(state.date,l);const sc=evalScore(e);
- let h=`<button class="btn ghost" data-act="nav" data-v="audit">‹ Toutes les lignes</button>
+ let h=`<button class="btn ghost" data-act="nav" data-v="audit">‹ Toutes les zones</button>
  <div class="lh"><h2>${esc(l)}</h2><span class="sc big ${cls(sc)}">${pct(sc)}</span></div>
  <div class="card"><h4>Évaluation 5S — ${fd(state.date)}</h4><p class="mu sm" style="margin:0">0 = très mauvais … 5 = excellent</p>`;
  S5.forEach((s,i)=>{const v=e?e.scores[i]:null;
   h+=`<div class="rt"><div><b>${s.k} · ${s.n}</b> <span class="mu sm">(${s.j})</span><div class="mu sm">${s.q}</div></div><div class="rb">${[0,1,2,3,4,5].map(n=>`<button data-act="rate" data-i="${i}" data-n="${n}" class="${v===n?'on r'+n:''}">${n}</button>`).join('')}</div></div>`});
  h+=`</div><button class="btn pr full" data-act="new">📷 Ajouter une anomalie</button>`;
  const list=sortA(state.anoms.filter(a=>a.line===l));
- h+=`<h3 class="gh">Anomalies de la ligne (${list.length})</h3>`+(list.length?list.map(card).join(''):'<p class="mu">Aucune anomalie enregistrée.</p>');
+ h+=`<h3 class="gh">Anomalies de la zone (${list.length})</h3>`+(list.length?list.map(card).join(''):'<p class="mu">Aucune anomalie enregistrée.</p>');
  return h}
 function card(a){const late=a.delai&&isOpen(a)&&a.delai<today();
  return `<div class="an ${isOpen(a)?'':'closed'}"><div class="ph">${a.photo?`<img src="${a.photo}" data-act="zoom" alt="Avant">`:'<span>Pas de photo</span>'}${a.photoApres?`<img class="ap" src="${a.photoApres}" data-act="zoom" alt="Après">`:''}</div>
@@ -192,33 +204,31 @@ function viewAnoms(){const f=state.f;
  <input type="search" data-q placeholder="Rechercher…" value="${esc(f.q)}"></div>
  <button class="btn pr full" data-act="new">📷 Nouvelle anomalie</button><div id="alist">${alist()}</div>`}
 function alist(){const l=filteredAnoms();return `<p class="mu sm">${l.length} anomalie(s)</p>`+(l.map(card).join('')||'<p class="mu">Aucune anomalie pour ces filtres.</p>')}
-function viewResults(){
- const d=state.rdate||state.date;const sum=lineSummary(d,d,'');const ev=sum.filter(r=>r.score!=null);
+function exportList(){const x=state.ex;return state.anoms.filter(a=>a.date>=x.from&&a.date<=x.to&&(!x.line||a.line===x.line)&&(!x.stat||(x.stat==='open'?isOpen(a):a.statut===x.stat))).sort((a,b)=>a.num-b.num)}
+function viewReport(){const x=state.ex;const list=exportList();
+ const sum=lineSummary(x.from,x.to,x.line);const ev=sum.filter(r=>r.score!=null);
  const avg=ev.length?ev.reduce((a,r)=>a+r.score,0)/ev.length:null;
  const open=state.anoms.filter(isOpen);const late=open.filter(a=>a.delai&&a.delai<today());
- const rate=state.anoms.length?(state.anoms.length-open.length)/state.anoms.length*100:null;
- let h=`<div class="card"><label>Date<input type="date" data-c="rdate" value="${d}"></label></div>
- <div class="kp"><div><span class="mu sm">Score usine</span><b class="${''}">${pct(avg)}</b></div><div><span class="mu sm">Lignes évaluées</span><b>${ev.length}/${sum.length}</b></div>
- <div><span class="mu sm">Anomalies ouvertes</span><b>${open.length}</b></div><div><span class="mu sm">En retard</span><b style="color:var(--ko)">${late.length}</b></div><div><span class="mu sm">Taux de clôture</span><b>${pct(rate)}</b></div></div>
- <div class="card"><h4>Score moyen par S (${fd(d)})</h4>`;
- S5.forEach((s,i)=>{const v=ev.map(r=>r.s[i]).filter(x=>x!=null);const m=v.length?v.reduce((a,b)=>a+b,0)/v.length:null;
-  h+=`<div class="bar"><span>${s.k} ${s.n}</span><span class="t"><i style="width:${m==null?0:m/5*100}%"></i></span><b>${m==null?'—':m.toFixed(1)+'/5'}</b></div>`});
- const byS=S5.map((s,i)=>open.filter(a=>a.s===i).length);const mx=Math.max(1,...byS);
- h+=`</div><div class="card"><h4>Anomalies ouvertes par S</h4>`+S5.map((s,i)=>`<div class="bar"><span>${s.k} ${s.n}</span><span class="t"><i style="width:${byS[i]/mx*100}%;background:var(--wa)"></i></span><b>${byS[i]}</b></div>`).join('');
+ let h=`<div class="card"><h4>Période du rapport</h4><div class="row2" style="margin-top:8px"><label>Du<input type="date" data-c="ex" data-k="from" value="${x.from}"></label><label>Au<input type="date" data-c="ex" data-k="to" value="${x.to}"></label></div>
+ <div class="row2" style="margin-top:8px"><label>Zone<select data-c="ex" data-k="line">${lineOptions(x.line,true)}</select></label><label>Statut<select data-c="ex" data-k="stat"><option value="">Tous</option><option value="open" ${x.stat==='open'?'selected':''}>Non clôturées</option>${STAT.map(s=>`<option ${s===x.stat?'selected':''}>${s}</option>`).join('')}</select></label></div>
+ <p class="mu sm">${list.length} anomalie(s) dans la sélection</p>
+ <button class="btn pr full" data-act="pdf">📄 Télécharger le PDF</button><button class="btn full" data-act="xlsx">📗 Télécharger l'Excel</button></div>
+ <div class="kp"><div><span class="mu sm">Score 5S moyen</span><b>${pct(avg)}</b></div><div><span class="mu sm">Zones évaluées</span><b>${ev.length}/${sum.length}</b></div>
+ <div><span class="mu sm">Anomalies ouvertes</span><b>${open.length}</b></div><div><span class="mu sm">En retard</span><b style="color:var(--ko)">${late.length}</b></div></div>`;
  const rows=sum.slice().sort((a,b)=>(a.score==null)-(b.score==null)||(a.score-b.score)||(b.openAll-a.openAll));
- h+=`</div><div class="card"><h4>Classement des lignes (les plus faibles en premier)</h4><div class="tw"><table><tr><th>Ligne</th><th>Score</th>${S5.map(s=>`<th>${s.k}</th>`).join('')}<th>Ouvertes</th></tr>`+
+ h+=`<div class="card"><h4>Zones (les plus faibles en premier)</h4><div class="tw"><table><tr><th>Zone</th><th>Score</th>${S5.map(s=>`<th>${s.k}</th>`).join('')}<th>Ouvertes</th></tr>`+
   rows.map(r=>`<tr><td><a href="#" data-act="line" data-l="${esc(r.line)}">${esc(r.line)}</a></td><td><span class="sc ${cls(r.score)}">${pct(r.score)}</span></td>${r.s.map(v=>`<td>${v==null?'—':v.toFixed(1)}</td>`).join('')}<td>${r.openAll||''}</td></tr>`).join('')+'</table></div></div>';
  return h}
-function exportList(){const x=state.ex;return state.anoms.filter(a=>a.date>=x.from&&a.date<=x.to&&(!x.line||a.line===x.line)&&(!x.stat||(x.stat==='open'?isOpen(a):a.statut===x.stat))).sort((a,b)=>a.num-b.num)}
-function viewExport(){const x=state.ex;const n=exportList().length;
- return `<div class="card"><h4>Rapport des anomalies</h4><div class="row2" style="margin-top:8px"><label>Du<input type="date" data-c="ex" data-k="from" value="${x.from}"></label><label>Au<input type="date" data-c="ex" data-k="to" value="${x.to}"></label></div>
- <div class="row2" style="margin-top:8px"><label>Ligne<select data-c="ex" data-k="line">${lineOptions(x.line,true)}</select></label><label>Statut<select data-c="ex" data-k="stat"><option value="">Tous</option><option value="open" ${x.stat==='open'?'selected':''}>Non clôturées</option>${STAT.map(s=>`<option ${s===x.stat?'selected':''}>${s}</option>`).join('')}</select></label></div>
- <p class="mu sm">${n} anomalie(s) dans la sélection</p>
- <button class="btn pr full" data-act="pdf">📄 Télécharger le PDF (avec photos)</button><button class="btn full" data-act="xlsx">📗 Télécharger l'Excel</button></div>
- <div class="card"><h4>Sauvegarde</h4><p class="mu sm">Les données restent sur ce téléphone. Faites une sauvegarde régulière.</p><div class="ac"><button class="btn sm" data-act="backup">⬇️ Sauvegarder (JSON)</button><button class="btn sm" data-act="restore">⬆️ Restaurer</button></div></div>
- <div class="card"><h4>Ajouter une ligne / zone</h4><div class="row2" style="margin-top:8px"><label>Groupe<select id="ng">${LINES.map(g=>`<option>${esc(g.g)}</option>`).join('')}<option value="__new">+ Nouveau groupe…</option></select></label><label>Nom<input id="nl" placeholder="ex. THF 10"></label></div>
- <div class="ac" style="margin-top:10px"><button class="btn sm" data-act="addline">Ajouter</button><button class="btn sm dg" data-act="resetlines">Lignes par défaut</button></div></div>`}
-const VIEWS={audit:viewAudit,line:viewLine,anoms:viewAnoms,results:viewResults,export:viewExport};
+function viewZones(){
+ let h=`<div class="card"><h4>Mes zones</h4><p class="mu sm" style="margin:0">✏️ renommer · 🗑️ supprimer · ▲▼ changer l'ordre. Les anomalies déjà enregistrées suivent le nouveau nom.</p></div>`;
+ LINES.forEach((g,gi)=>{
+  h+=`<div class="zg"><div class="zh"><b>${esc(g.g)}</b><span class="mu sm">${g.items.length}</span><button class="ib" data-act="zgren" data-g="${gi}" title="Renommer le groupe">✏️</button><button class="ib" data-act="zgdel" data-g="${gi}" title="Supprimer le groupe">🗑️</button></div>`;
+  g.items.forEach((l,li)=>{h+=`<div class="zr"><span>${esc(l)}</span><button class="ib" data-act="zup" data-g="${gi}" data-i="${li}" ${li?'':'disabled'}>▲</button><button class="ib" data-act="zdown" data-g="${gi}" data-i="${li}" ${li<g.items.length-1?'':'disabled'}>▼</button><button class="ib" data-act="zren" data-g="${gi}" data-i="${li}">✏️</button><button class="ib" data-act="zdel" data-g="${gi}" data-i="${li}">🗑️</button></div>`});
+  h+=`<div class="zadd"><input id="za${gi}" placeholder="Nouvelle zone…"><button class="btn sm pr" data-act="zadd" data-g="${gi}">+ Ajouter</button></div></div>`});
+ h+=`<button class="btn full" data-act="zgadd">+ Nouveau groupe</button>
+ <div class="card" style="margin-top:12px"><h4>Sauvegarde</h4><p class="mu sm">Les données restent sur ce téléphone. Faites une sauvegarde régulière.</p><div class="ac"><button class="btn sm" data-act="backup">⬇️ Sauvegarder</button><button class="btn sm" data-act="restore">⬆️ Restaurer</button><button class="btn sm dg" data-act="resetlines">Zones par défaut</button></div></div>`;
+ return h}
+const VIEWS={audit:viewAudit,line:viewLine,anoms:viewAnoms,report:viewReport,zones:viewZones};
 function render(){$('#main').innerHTML=VIEWS[state.view]();const v=state.view==='line'?'audit':state.view;
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
  $('#hsub').textContent=`${fd(state.date)}${state.auditeur?' · '+state.auditeur:''} · ${state.anoms.filter(isOpen).length} anomalie(s) ouverte(s)`}
@@ -230,16 +240,17 @@ function renderForm(){const f=form;
  $('#sheet').innerHTML=`<div class="top"><h2>${f.id?'Modifier A-'+pad(f.num):'Nouvelle anomalie'}</h2><button class="btn ghost" data-act="close">Fermer</button></div>
  ${f.photo?`<img class="pv" src="${f.photo}" alt="">`:''}
  <div class="pbtns"><label class="btn pr">📷 ${f.photo?'Reprendre':'Prendre une photo'}<input type="file" accept="image/*" capture="environment" data-c="photo" hidden></label><label class="btn">🖼️ Galerie<input type="file" accept="image/*" data-c="photo" hidden></label></div>
- <div class="f"><label>Ligne / zone *<select data-c="ff" data-k="line">${lineOptions(f.line,false)}</select></label></div>
- <label>Pilier 5S *</label><div class="chips">${S5.map((s,i)=>`<button data-act="fs" data-i="${i}" class="${f.s===i?'on':''}">${s.k} ${s.n}</button>`).join('')}</div>
- <label>Gravité</label><div class="chips">${GRAV.map(g=>`<button data-act="fg" data-g="${g}" class="${f.grav===g?'on':''}">${g}</button>`).join('')}</div>
- <div class="f"><label>Description de l'anomalie *<textarea data-ff="desc" placeholder="ex. Cartons vides stockés à côté de la machine">${esc(f.desc)}</textarea></label></div>
- <div class="row2 f"><label>Responsable<input data-ff="resp" value="${esc(f.resp)}" placeholder="Nom / service"></label><label>Délai<input type="date" data-ff="delai" value="${f.delai}"></label></div>
+ <div class="f"><label>Zone<select data-c="ff" data-k="line">${lineOptions(f.line,false)}</select></label></div>
+ <label>Quel S ?</label><div class="chips">${S5.map((s,i)=>`<button data-act="fs" data-i="${i}" class="${f.s===i?'on':''}">${s.k} ${s.n}</button>`).join('')}</div>
+ <div class="f"><label>Description<textarea data-ff="desc" placeholder="ex. Cartons vides à côté de la machine">${esc(f.desc)}</textarea></label></div>
+ <details class="more" ${f._more||f.resp||f.delai||f.grav!=='Majeure'?'open':''}><summary>+ Gravité, responsable, délai (facultatif)</summary>
+ <div class="chips">${GRAV.map(g=>`<button data-act="fg" data-g="${g}" class="${f.grav===g?'on':''}">${g}</button>`).join('')}</div>
+ <div class="row2"><label>Responsable<input data-ff="resp" value="${esc(f.resp)}" placeholder="Nom / service"></label><label>Délai<input type="date" data-ff="delai" value="${f.delai}"></label></div></details>
  <button class="btn pr full" data-act="save">Enregistrer</button>`}
 async function saveForm(){const f=form;
- if(!f.line)return toast('Choisissez la ligne');if(f.s==null)return toast('Choisissez le pilier 5S');if(!f.desc.trim())return toast('Ajoutez une description');
+ if(!f.line)return toast('Choisissez la zone');if(f.s==null)return toast('Choisissez le S');if(!f.desc.trim())return toast('Ajoutez une description');
  if(!f.id){f.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);f.num=Math.max(0,...state.anoms.map(a=>a.num||0))+1;f.date=state.date;f.auditeur=state.auditeur;f.statut='Ouverte';f.created=new Date().toISOString()}
- const i=state.anoms.findIndex(a=>a.id===f.id);if(i>=0)state.anoms[i]=f;else state.anoms.push(f);
+ delete f._more;const i=state.anoms.findIndex(a=>a.id===f.id);if(i>=0)state.anoms[i]=f;else state.anoms.push(f);
  await put('anomalies',f);closeForm();toast('Anomalie enregistrée');render()}
 /* ---------- exports ---------- */
 function dl(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
@@ -247,9 +258,9 @@ function exportXLSX(){if(!window.XLSX)return toast('Excel indisponible : connect
  const wb=XLSX.utils.book_new();
  const an=list.map(a=>({'N°':'A-'+pad(a.num),'Date':fd(a.date),'Ligne':a.line,'Pilier 5S':sLabel(a.s),'Gravité':a.grav,'Description':a.desc,'Responsable':a.resp||'','Délai':fd(a.delai),'Statut':a.statut,'Date clôture':fd(a.dateCloture),'Auditeur':a.auditeur||'','Photo avant':a.photo?'Oui':'Non','Photo après':a.photoApres?'Oui':'Non'}));
  const s1=XLSX.utils.json_to_sheet(an.length?an:[{'N°':'Aucune anomalie'}]);s1['!cols']=[8,11,18,16,10,50,18,11,10,12,16,10,10].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,s1,'Anomalies');
- const sy=lineSummary(x.from,x.to,x.line).map(r=>({'Ligne':r.line,'Score 5S %':r.score==null?'':Math.round(r.score),...Object.fromEntries(S5.map((s,i)=>[s.k+' '+s.n,r.s[i]==null?'':+r.s[i].toFixed(1)])),'Anomalies (période)':r.n,'Ouvertes (période)':r.open}));
- const s2=XLSX.utils.json_to_sheet(sy);s2['!cols']=[{wch:20},{wch:11},...S5.map(()=>({wch:14})),{wch:18},{wch:18}];XLSX.utils.book_append_sheet(wb,s2,'Synthèse lignes');
- const evs=state.evals.filter(e=>e.date>=x.from&&e.date<=x.to&&(!x.line||e.line===x.line)).sort((a,b)=>a.date.localeCompare(b.date)||a.line.localeCompare(b.line)).map(e=>({'Date':fd(e.date),'Ligne':e.line,'Auditeur':e.auditeur||'',...Object.fromEntries(S5.map((s,i)=>[s.k,e.scores[i]??''])),'Score %':evalScore(e)==null?'':Math.round(evalScore(e))}));
+ const sy=lineSummary(x.from,x.to,x.line).map(r=>({'Zone':r.line,'Score 5S %':r.score==null?'':Math.round(r.score),...Object.fromEntries(S5.map((s,i)=>[s.k+' '+s.n,r.s[i]==null?'':+r.s[i].toFixed(1)])),'Anomalies (période)':r.n,'Ouvertes (période)':r.open}));
+ const s2=XLSX.utils.json_to_sheet(sy);s2['!cols']=[{wch:20},{wch:11},...S5.map(()=>({wch:14})),{wch:18},{wch:18}];XLSX.utils.book_append_sheet(wb,s2,'Synthèse zones');
+ const evs=state.evals.filter(e=>e.date>=x.from&&e.date<=x.to&&(!x.line||e.line===x.line)).sort((a,b)=>a.date.localeCompare(b.date)||a.line.localeCompare(b.line)).map(e=>({'Date':fd(e.date),'Zone':e.line,'Auditeur':e.auditeur||'',...Object.fromEntries(S5.map((s,i)=>[s.k,e.scores[i]??''])),'Score %':evalScore(e)==null?'':Math.round(evalScore(e))}));
  const s3=XLSX.utils.json_to_sheet(evs.length?evs:[{'Date':'Aucune évaluation'}]);XLSX.utils.book_append_sheet(wb,s3,'Évaluations');
  XLSX.writeFile(wb,`Audit5S_${x.from}_${x.to}.xlsx`)}
 function fitImg(doc,src,pw,ph,c){try{const p=1.2,mw=c.width-2*p,mh=c.height-2*p,r=pw&&ph?pw/ph:4/3;let w=mw,h=w/r;if(h>mh){h=mh;w=h*r}doc.addImage(src,'JPEG',c.x+(c.width-w)/2,c.y+(c.height-h)/2,w,h)}catch(e){}}
@@ -262,12 +273,12 @@ function exportPDF(){if(!window.jspdf)return toast('PDF indisponible : connectez
  const sum=lineSummary(x.from,x.to,x.line);const ev=sum.filter(r=>r.score!=null);const avg=ev.length?ev.reduce((a,r)=>a+r.score,0)/ev.length:null;
  doc.setFontSize(11);doc.text(`Score 5S moyen : ${pct(avg)}    Anomalies : ${list.length}    Ouvertes : ${list.filter(isOpen).length}    Critiques : ${list.filter(a=>a.grav==='Critique').length}`,10,28);
  doc.autoTable({startY:32,margin:{left:10,right:10},theme:'grid',styles:{fontSize:8,cellPadding:1.5},headStyles:{fillColor:T},
-  head:[['Ligne','Score 5S',...S5.map(s=>s.k+' '+s.n),'Anomalies','Ouvertes']],
+  head:[['Zone','Score 5S',...S5.map(s=>s.k+' '+s.n),'Anomalies','Ouvertes']],
   body:sum.map(r=>[r.line,pct(r.score),...r.s.map(v=>v==null?'-':v.toFixed(1)),r.n,r.open]),
   didParseCell:d=>{if(d.section==='body'&&d.column.index===1){const r=sum[d.row.index];if(r.score!=null)d.cell.styles.fillColor=r.score>=80?[220,245,228]:r.score>=60?[253,240,222]:[253,226,226]}}});
  if(list.length){doc.addPage();doc.setFontSize(13);doc.text('Liste des anomalies',10,14);
   doc.autoTable({startY:18,margin:{left:10,right:10},theme:'grid',styles:{fontSize:7.5,cellPadding:1.5,valign:'middle'},headStyles:{fillColor:T},
-   head:[['N°','Date','Ligne','5S','Gravité','Description','Responsable','Délai','Statut','Avant','Après']],
+   head:[['N°','Date','Zone','5S','Gravité','Description','Responsable','Délai','Statut','Avant','Après']],
    body:list.map(a=>['A-'+pad(a.num),fd(a.date),a.line,sLabel(a.s),a.grav,a.desc,a.resp||'',fd(a.delai),a.statut,'','']),
    columnStyles:{0:{cellWidth:13},1:{cellWidth:17},2:{cellWidth:24},3:{cellWidth:22},4:{cellWidth:16},6:{cellWidth:24},7:{cellWidth:17},8:{cellWidth:16},9:{cellWidth:32,minCellHeight:26},10:{cellWidth:32}},
    didParseCell:d=>{if(d.section==='body'&&d.column.index===4){const g=list[d.row.index].grav;d.cell.styles.textColor=g==='Critique'?[185,28,28]:g==='Majeure'?[180,83,9]:[21,128,61];d.cell.styles.fontStyle='bold'}},
@@ -276,6 +287,12 @@ function exportPDF(){if(!window.jspdf)return toast('PDF indisponible : connectez
  doc.save(`Audit5S_${x.from}_${x.to}.pdf`)}
 /* ---------- events ---------- */
 let afterId=null;
+function saveLines(){ls('lines',LINES)}
+async function renameLine(o,n){for(const a of state.anoms)if(a.line===o){a.line=n;await put('anomalies',a)}
+ for(const e of state.evals.filter(e=>e.line===o)){await del('evals',e.key);e.line=n;e.key=e.date+'|'+n;await put('evals',e)}
+ if(state.line===o)state.line=n;if(state.f.line===o)state.f.line=n;if(state.ex.line===o)state.ex.line=n}
+document.addEventListener('toggle',e=>{if(form&&e.target.matches&&e.target.matches('details.more'))form._more=e.target.open},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id&&e.target.id.startsWith('za'))document.querySelector(`[data-act=zadd][data-g="${e.target.id.slice(2)}"]`).click()});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;
  if(b.tagName==='A')e.preventDefault();
  if(act==='nav'){state.view=b.dataset.v;render();scrollTo(0,0)}
@@ -297,11 +314,17 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  else if(act==='xlsx')exportXLSX();
  else if(act==='backup')dl(new Blob([JSON.stringify({v:1,lines:LINES,anoms:state.anoms,evals:state.evals})],{type:'application/json'}),`Audit5S_sauvegarde_${today()}.json`);
  else if(act==='restore')$('#fRestore').click();
- else if(act==='addline'){let g=$('#ng').value;const n=$('#nl').value.trim();if(!n)return toast('Saisissez un nom');
-  if(allLines().includes(n))return toast('Cette ligne existe déjà');
-  if(g==='__new'){g=prompt('Nom du nouveau groupe ?');if(!g)return;LINES.push({g,items:[]})}
-  LINES.find(x=>x.g===g).items.push(n);ls('lines',LINES);toast('Ligne ajoutée');render()}
- else if(act==='resetlines'){if(confirm('Revenir à la liste de lignes par défaut ?')){LINES=JSON.parse(JSON.stringify(DEFAULT_LINES));ls('lines',LINES);render()}}
+ else if(act==='zadd'){const gi=+b.dataset.g,inp=$('#za'+gi),n=inp.value.trim();if(!n)return toast('Écrivez le nom de la zone');
+  if(allLines().includes(n))return toast('Cette zone existe déjà');LINES[gi].items.push(n);saveLines();toast('Zone ajoutée : '+n);render()}
+ else if(act==='zren'){const g=LINES[+b.dataset.g],i=+b.dataset.i,old=g.items[i];const n=(prompt('Nouveau nom de la zone :',old)||'').trim();
+  if(!n||n===old)return;if(allLines().includes(n))return toast('Cette zone existe déjà');g.items[i]=n;saveLines();await renameLine(old,n);toast('Zone renommée');render()}
+ else if(act==='zdel'){const g=LINES[+b.dataset.g],i=+b.dataset.i,l=g.items[i],k=state.anoms.filter(a=>a.line===l).length;
+  if(!confirm(`Supprimer la zone « ${l} » ?`+(k?`\n(${k} anomalie(s) restent dans l'historique et les rapports)`:'')))return;g.items.splice(i,1);saveLines();render()}
+ else if(act==='zup'||act==='zdown'){const g=LINES[+b.dataset.g],i=+b.dataset.i,j=act==='zup'?i-1:i+1;[g.items[i],g.items[j]]=[g.items[j],g.items[i]];saveLines();render()}
+ else if(act==='zgren'){const g=LINES[+b.dataset.g];const n=(prompt('Nouveau nom du groupe :',g.g)||'').trim();if(n){g.g=n;saveLines();render()}}
+ else if(act==='zgdel'){const gi=+b.dataset.g,g=LINES[gi];if(!confirm(`Supprimer le groupe « ${g.g} » et ses ${g.items.length} zone(s) ?`))return;LINES.splice(gi,1);saveLines();render()}
+ else if(act==='zgadd'){const n=(prompt('Nom du nouveau groupe :')||'').trim();if(!n)return;LINES.push({g:n,items:[]});saveLines();render();setTimeout(()=>{const x=$('#za'+(LINES.length-1));x.scrollIntoView({block:'center'});x.focus()},50)}
+ else if(act==='resetlines'){if(confirm('Revenir à la liste de zones par défaut ? (vos modifications de zones seront perdues)')){LINES=JSON.parse(JSON.stringify(DEFAULT_LINES));ls('lines',LINES);render()}}
 });
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeForm()});
 document.addEventListener('input',e=>{const t=e.target;
