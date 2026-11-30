@@ -1,0 +1,67 @@
+name: Build Audit 5S APK
+on:
+  push:
+    branches: [audit5s]
+    paths: ['audit5s/**', '.github/workflows/audit5s-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Create Capacitor project
+        run: |
+          mkdir -p apk && cd apk
+          cat > package.json <<'JSON'
+          {"name":"audit5s","version":"1.0.0","private":true,
+           "dependencies":{"@capacitor/android":"^6.1.0","@capacitor/cli":"^6.1.0","@capacitor/core":"^6.1.0",
+           "@capacitor/filesystem":"^6.0.0","@capacitor/share":"^6.0.0",
+           "xlsx":"0.18.5","jspdf":"2.5.1","jspdf-autotable":"3.8.2"}}
+          JSON
+          echo '{"appId":"com.akdim.audit5s","appName":"Audit 5S","webDir":"www"}' > capacitor.config.json
+          npm install
+          mkdir -p www/lib
+          cp ../audit5s/index.html ../audit5s/manifest.json ../audit5s/icon.svg www/
+          cp node_modules/xlsx/dist/xlsx.full.min.js node_modules/jspdf/dist/jspdf.umd.min.js node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js www/lib/
+          # libraries bundled inside the app: PDF / Excel work without internet
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/#lib/#; s#https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/#lib/#; s#https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/#lib/#' www/index.html
+          grep -c 'src="lib/' www/index.html
+          npx cap add android
+      - name: Camera permission and launcher icons
+        working-directory: apk
+        run: |
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dir=android/app/src/main/res/mipmap-${d%%:*}; px=${d##*:}
+            for n in ic_launcher ic_launcher_round ic_launcher_foreground; do
+              rsvg-convert -w $px -h $px www/icon.svg -o $dir/$n.png
+            done
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          npx cap sync android
+      - name: Build debug APK
+        working-directory: apk/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit5s-apk
+          path: apk/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp apk/android/app/build/outputs/apk/debug/app-debug.apk audit5s.apk
+          gh release delete audit5s-latest --yes --cleanup-tag || true
+          gh release create audit5s-latest audit5s.apk --target ${{ github.sha }} --title "Audit 5S APK" --notes "Dernière version de l'application Audit 5S. Téléchargez audit5s.apk et installez-le." --latest=false

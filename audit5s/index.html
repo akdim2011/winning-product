@@ -253,7 +253,11 @@ async function saveForm(){const f=form;
  delete f._more;const i=state.anoms.findIndex(a=>a.id===f.id);if(i>=0)state.anoms[i]=f;else state.anoms.push(f);
  await put('anomalies',f);closeForm();toast('Anomalie enregistrée');render()}
 /* ---------- exports ---------- */
-function dl(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
+async function dl(blob,name){const C=window.Capacitor;
+ if(C&&C.isNativePlatform&&C.isNativePlatform()){try{const b64=await new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]);f.onerror=j;f.readAsDataURL(blob)});
+  const {Filesystem,Share}=C.Plugins;const w=await Filesystem.writeFile({path:name,data:b64,directory:'CACHE'});
+  await Share.share({title:name,url:w.uri,dialogTitle:'Enregistrer ou partager'})}catch(e){if(!/cancel/i.test(String(e&&e.message||e)))toast('Erreur : '+(e.message||e))}return}
+ const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 function exportXLSX(){if(!window.XLSX)return toast('Excel indisponible : connectez-vous une fois à Internet');const x=state.ex;const list=exportList();
  const wb=XLSX.utils.book_new();
  const an=list.map(a=>({'N°':'A-'+pad(a.num),'Date':fd(a.date),'Ligne':a.line,'Pilier 5S':sLabel(a.s),'Gravité':a.grav,'Description':a.desc,'Responsable':a.resp||'','Délai':fd(a.delai),'Statut':a.statut,'Date clôture':fd(a.dateCloture),'Auditeur':a.auditeur||'','Photo avant':a.photo?'Oui':'Non','Photo après':a.photoApres?'Oui':'Non'}));
@@ -262,7 +266,7 @@ function exportXLSX(){if(!window.XLSX)return toast('Excel indisponible : connect
  const s2=XLSX.utils.json_to_sheet(sy);s2['!cols']=[{wch:20},{wch:11},...S5.map(()=>({wch:14})),{wch:18},{wch:18}];XLSX.utils.book_append_sheet(wb,s2,'Synthèse zones');
  const evs=state.evals.filter(e=>e.date>=x.from&&e.date<=x.to&&(!x.line||e.line===x.line)).sort((a,b)=>a.date.localeCompare(b.date)||a.line.localeCompare(b.line)).map(e=>({'Date':fd(e.date),'Zone':e.line,'Auditeur':e.auditeur||'',...Object.fromEntries(S5.map((s,i)=>[s.k,e.scores[i]??''])),'Score %':evalScore(e)==null?'':Math.round(evalScore(e))}));
  const s3=XLSX.utils.json_to_sheet(evs.length?evs:[{'Date':'Aucune évaluation'}]);XLSX.utils.book_append_sheet(wb,s3,'Évaluations');
- XLSX.writeFile(wb,`Audit5S_${x.from}_${x.to}.xlsx`)}
+ dl(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`Audit5S_${x.from}_${x.to}.xlsx`)}
 function fitImg(doc,src,pw,ph,c){try{const p=1.2,mw=c.width-2*p,mh=c.height-2*p,r=pw&&ph?pw/ph:4/3;let w=mw,h=w/r;if(h>mh){h=mh;w=h*r}doc.addImage(src,'JPEG',c.x+(c.width-w)/2,c.y+(c.height-h)/2,w,h)}catch(e){}}
 function exportPDF(){if(!window.jspdf)return toast('PDF indisponible : connectez-vous une fois à Internet');
  const x=state.ex,list=exportList();const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
@@ -284,7 +288,7 @@ function exportPDF(){if(!window.jspdf)return toast('PDF indisponible : connectez
    didParseCell:d=>{if(d.section==='body'&&d.column.index===4){const g=list[d.row.index].grav;d.cell.styles.textColor=g==='Critique'?[185,28,28]:g==='Majeure'?[180,83,9]:[21,128,61];d.cell.styles.fontStyle='bold'}},
    didDrawCell:d=>{if(d.section!=='body')return;const a=list[d.row.index];if(d.column.index===9&&a.photo)fitImg(doc,a.photo,a.pw,a.ph,d.cell);if(d.column.index===10&&a.photoApres)fitImg(doc,a.photoApres,a.pw2,a.ph2,d.cell)}})}
  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(`Page ${i}/${n}`,W-10,doc.internal.pageSize.getHeight()-6,{align:'right'})}
- doc.save(`Audit5S_${x.from}_${x.to}.pdf`)}
+ dl(doc.output('blob'),`Audit5S_${x.from}_${x.to}.pdf`)}
 /* ---------- events ---------- */
 let afterId=null;
 function saveLines(){ls('lines',LINES)}
@@ -352,7 +356,7 @@ $('#fRestore').addEventListener('change',async e=>{const f=e.target.files[0];e.t
 /* ---------- start ---------- */
 (async()=>{try{await openDB();state.anoms=await getAll('anomalies');state.evals=await getAll('evals')}catch(e){alert('Stockage indisponible sur ce navigateur.')}
  render();
- if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+ if(!window.Capacitor&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 </script>
 </body>
 </html>
